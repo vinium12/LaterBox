@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LaterBox — Seus vídeos para assistir depois</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">▶</span>
+        <span class="brand-name">LaterBox</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-open-add" type="button" class="btn btn-primary hidden">
+          + Adicionar
+        </button>
+        <span id="user-email" class="user-email hidden"></span>
+        <button
+          id="btn-open-config"
+          type="button"
+          class="icon-btn"
+          title="Configurar Supabase"
+          aria-label="Configurar Supabase"
+        >
+          ⚙
+        </button>
+        <button id="btn-logout" type="button" class="btn btn-secondary hidden">
+          Sair
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Tela de Configuracao -->
+    <section id="view-config" class="auth-card hidden">
+      <h1>Configurar Supabase</h1>
+      <p class="subtitle">
+        Informe a <strong>Project URL</strong> e a <strong>Anon Public Key</strong> do seu projeto.
+        Esses dados ficam salvos apenas no seu navegador.
+      </p>
+
+      <form id="form-config" class="form">
+        <label class="field">
+          <span>Project URL</span>
+          <input
+            id="cfg-url"
+            type="url"
+            placeholder="https://seuprojeto.supabase.co"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Anon Public Key</span>
+          <input
+            id="cfg-key"
+            type="password"
+            placeholder="eyJhbGciOiJIUzI1NiIs..."
+            required
+          />
+        </label>
+
+        <div id="config-feedback" class="feedback hidden"></div>
+
+        <div class="form-actions">
+          <button id="btn-config-cancel" type="button" class="btn btn-secondary hidden">
+            Voltar
+          </button>
+          <button type="submit" class="btn btn-primary">
+            Salvar Configuração
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Tela de Login -->
+    <section id="view-login" class="auth-card hidden">
+      <h1>Entrar no LaterBox</h1>
+      <p class="subtitle">Acesse sua fila pessoal de vídeos salvos.</p>
+
+      <form id="form-login" class="form">
+        <label class="field">
+          <span>E-mail</span>
+          <input
+            id="login-email"
+            type="email"
+            placeholder="voce@exemplo.com"
+            autocomplete="email"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Senha</span>
+          <input
+            id="login-password"
+            type="password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+
+        <div id="login-feedback" class="feedback hidden"></div>
+
+        <button id="btn-login" type="submit" class="btn btn-primary btn-full">
+          Entrar
+        </button>
+      </form>
+    </section>
+
+    <!-- Dashboard de Videos -->
+    <section id="view-dashboard" class="hidden">
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Filtro de status">
+          <button type="button" class="tab active" data-status="pending">
+            Para assistir <span id="count-pending" class="tab-count">0</span>
+          </button>
+          <button type="button" class="tab" data-status="watched">
+            Assistidos <span id="count-watched" class="tab-count">0</span>
+          </button>
+          <button type="button" class="tab" data-status="all">
+            Todos <span id="count-all" class="tab-count">0</span>
+          </button>
+        </div>
+
+        <div class="search-wrap">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Buscar por título ou nota..."
+            aria-label="Buscar vídeos"
+          />
+        </div>
+      </div>
+
+      <div id="tag-filters" class="tag-filters hidden" aria-label="Filtrar por tag"></div>
+
+      <div id="dashboard-feedback" class="feedback hidden"></div>
+
+      <div id="loading-state" class="state-box hidden">
+        Carregando seus vídeos...
+      </div>
+
+      <div id="empty-state" class="state-box hidden">
+        <p id="empty-message">Nenhum vídeo encontrado por aqui.</p>
+      </div>
+
+      <div id="videos-grid" class="videos-grid"></div>
+    </section>
+  </main>
+
+  <!-- Modal Player (YouTube) -->
+  <div id="modal-player" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="player-title">
+    <div class="modal-backdrop" data-close="player"></div>
+    <div class="modal-dialog modal-player-dialog">
+      <div class="modal-header">
+        <h2 id="player-title" class="modal-title"></h2>
+        <button type="button" class="icon-btn" data-close="player" aria-label="Fechar player">✕</button>
+      </div>
+      <div class="player-frame-wrap">
+        <iframe
+          id="player-iframe"
+          src=""
+          title="Player de vídeo"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+      <div class="modal-footer">
+        <a id="player-external-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          Abrir no site original ↗
+        </a>
+        <button id="player-toggle-watched" type="button" class="btn btn-primary">
+          Marcar como assistido
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Adicionar Manualmente -->
+  <div id="modal-add" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+    <div class="modal-backdrop" data-close="add"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="add-modal-title" class="modal-title">Adicionar vídeo</h2>
+        <button type="button" class="icon-btn" data-close="add" aria-label="Fechar modal">✕</button>
+      </div>
+
+      <form id="form-add" class="form">
+        <label class="field">
+          <span>URL do vídeo</span>
+          <input id="add-url" type="url" placeholder="https://www.youtube.com/watch?v=..." required />
+        </label>
+
+        <label class="field">
+          <span>Título</span>
+          <input id="add-title" type="text" placeholder="Título do vídeo" required />
+        </label>
+
+        <div class="field">
+          <span>Tag (opcional)</span>
+          <div class="chips" role="group" aria-label="Tags rápidas">
+            <button type="button" class="chip" data-tag="Tech">Tech</button>
+            <button type="button" class="chip" data-tag="Estudo">Estudo</button>
+            <button type="button" class="chip" data-tag="Lazer">Lazer</button>
+            <button type="button" class="chip" data-tag="Rapido">Rápido</button>
+          </div>
+          <input id="add-tag" type="text" placeholder="Ou digite uma tag..." maxlength="40" />
+        </div>
+
+        <label class="field">
+          <span>Nota (opcional)</span>
+          <textarea id="add-note" rows="2" placeholder="Ex: Ver a parte de arquitetura" maxlength="280"></textarea>
+        </label>
+
+        <div id="add-feedback" class="feedback hidden"></div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" data-close="add">Cancelar</button>
+          <button id="btn-add-submit" type="submit" class="btn btn-primary">Salvar Vídeo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+</body>
+</html>
