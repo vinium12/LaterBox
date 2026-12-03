@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "LaterBox",
+  "version": "1.0.0",
+  "description": "Salve videos da aba atual no Supabase para assistir depois em casa.",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Salvar no LaterBox"
+  }
+}

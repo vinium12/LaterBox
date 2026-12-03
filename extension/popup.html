@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LaterBox</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">▶</span>
+        <div>
+          <h1 class="brand-title">LaterBox</h1>
+          <p id="user-badge" class="user-badge hidden"></p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button
+          id="btn-settings"
+          type="button"
+          class="icon-btn"
+          title="Configurações do Supabase"
+          aria-label="Configurações do Supabase"
+        >
+          ⚙
+        </button>
+        <button
+          id="btn-logout"
+          type="button"
+          class="icon-btn hidden"
+          title="Sair"
+          aria-label="Sair"
+        >
+          ⎋
+        </button>
+      </div>
+    </header>
+
+    <!-- Tela 1: Configuracao do Supabase -->
+    <section id="view-config" class="view hidden">
+      <h2 class="view-title">Configurar Supabase</h2>
+      <p class="view-desc">
+        Cole a URL e a chave pública (<code>anon public</code>) do seu projeto no Supabase.
+      </p>
+
+      <form id="form-config" class="form">
+        <label class="field">
+          <span>Project URL</span>
+          <input
+            id="cfg-url"
+            type="url"
+            placeholder="https://seuprojeto.supabase.co"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Anon Public Key</span>
+          <input
+            id="cfg-key"
+            type="password"
+            placeholder="eyJhbGciOiJIUzI1NiIs..."
+            required
+          />
+        </label>
+
+        <div id="config-feedback" class="feedback hidden"></div>
+
+        <div class="actions-row">
+          <button id="btn-config-cancel" type="button" class="btn btn-secondary hidden">
+            Voltar
+          </button>
+          <button type="submit" class="btn btn-primary">
+            Salvar Configuração
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Tela 2: Login -->
+    <section id="view-login" class="view hidden">
+      <h2 class="view-title">Entrar</h2>
+      <p class="view-desc">Acesse com seu usuário pessoal do LaterBox.</p>
+
+      <form id="form-login" class="form">
+        <label class="field">
+          <span>E-mail</span>
+          <input
+            id="login-email"
+            type="email"
+            placeholder="voce@exemplo.com"
+            autocomplete="email"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Senha</span>
+          <input
+            id="login-password"
+            type="password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+
+        <div id="login-feedback" class="feedback hidden"></div>
+
+        <button id="btn-login" type="submit" class="btn btn-primary btn-full">
+          Entrar
+        </button>
+      </form>
+    </section>
+
+    <!-- Tela 3: Captura do Video -->
+    <section id="view-capture" class="view hidden">
+      <form id="form-capture" class="form">
+        <label class="field">
+          <span>Título</span>
+          <input
+            id="video-title"
+            type="text"
+            placeholder="Título do vídeo"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>URL</span>
+          <input
+            id="video-url"
+            type="url"
+            placeholder="https://..."
+            required
+          />
+        </label>
+
+        <div class="field">
+          <span>Tag</span>
+          <div class="chips" role="group" aria-label="Tags rápidas">
+            <button type="button" class="chip" data-tag="Tech">Tech</button>
+            <button type="button" class="chip" data-tag="Estudo">Estudo</button>
+            <button type="button" class="chip" data-tag="Lazer">Lazer</button>
+            <button type="button" class="chip" data-tag="Rapido">Rápido</button>
+          </div>
+          <input
+            id="video-tag"
+            type="text"
+            placeholder="Ou digite uma tag personalizada..."
+            maxlength="40"
+          />
+        </div>
+
+        <label class="field">
+          <span>Nota (opcional)</span>
+          <textarea
+            id="video-note"
+            rows="2"
+            placeholder="Ex: Assistir a partir de 12:30"
+            maxlength="280"
+          ></textarea>
+        </label>
+
+        <label class="checkbox-field">
+          <input id="close-tab" type="checkbox" />
+          <span>Fechar aba após salvar</span>
+        </label>
+
+        <div id="capture-feedback" class="feedback hidden"></div>
+
+        <button id="btn-save" type="submit" class="btn btn-primary btn-full">
+          Salvar Vídeo
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
