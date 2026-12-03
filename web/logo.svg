@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090E1D" />
+      <stop offset="55%" stop-color="#121536" />
+      <stop offset="100%" stop-color="#272168" />
+    </linearGradient>
+    <filter id="playGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="0" stdDeviation="14" flood-color="#6366F1" flood-opacity="0.55" />
+    </filter>
+  </defs>
+
+  <!-- Squircle background -->
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#bgGrad)" />
+
+  <!-- Inbox tray -->
+  <path
+    d="M 164 176
+       H 194
+       V 196
+       H 168
+       C 163 196 159 199 157 204
+       L 134 270
+       H 186
+       C 194 270 201 275 205 282
+       L 212 296
+       C 216 303 223 308 231 308
+       H 281
+       C 289 308 296 303 300 296
+       L 307 282
+       C 311 275 318 270 326 270
+       H 378
+       L 355 204
+       C 353 199 349 196 344 196
+       H 318
+       V 176
+       H 348
+       C 361 176 373 184 378 197
+       L 404 268
+       C 405 271 406 274 406 278
+       V 344
+       C 406 364 390 380 370 380
+       H 142
+       C 122 380 106 364 106 344
+       V 278
+       C 106 274 107 271 108 268
+       L 134 197
+       C 139 184 151 176 164 176
+       Z"
+    fill="#F8FAFC"
+  />
+
+  <!-- Rounded play triangle -->
+  <path
+    d="M 210 134
+       C 210 120 225 112 237 119
+       L 318 168
+       C 330 175 330 193 318 200
+       L 237 249
+       C 225 256 210 248 210 234
+       Z"
+    fill="#6C6FF7"
+    filter="url(#playGlow)"
+  />
+</svg>
