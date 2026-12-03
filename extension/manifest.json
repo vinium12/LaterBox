@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LaterBox",
-  "version": "1.0.0",
-  "description": "Salve videos da aba atual no Supabase para assistir depois em casa.",
+  "version": "1.1.0",
+  "description": "Salve videos da aba atual ou direto dos recomendados do YouTube no Supabase.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -10,7 +10,26 @@
   },
   "permissions": [
     "activeTab",
-    "storage"
+    "storage",
+    "contextMenus"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "action": {
     "default_popup": "popup.html",
