@@ -139,7 +139,7 @@
         </div>
       </div>
 
-      <div id="tag-filters" class="tag-filters hidden" aria-label="Filtrar por tag"></div>
+      <div id="tag-filters" class="tag-filters" aria-label="Filtrar por categoria"></div>
 
       <div id="dashboard-feedback" class="feedback hidden"></div>
 
@@ -204,14 +204,9 @@
         </label>
 
         <div class="field">
-          <span>Tag (opcional)</span>
-          <div class="chips" role="group" aria-label="Tags rápidas">
-            <button type="button" class="chip" data-tag="Tech">Tech</button>
-            <button type="button" class="chip" data-tag="Estudo">Estudo</button>
-            <button type="button" class="chip" data-tag="Lazer">Lazer</button>
-            <button type="button" class="chip" data-tag="Rapido">Rápido</button>
-          </div>
-          <input id="add-tag" type="text" placeholder="Ou digite uma tag..." maxlength="40" />
+          <span>Categoria (opcional)</span>
+          <div id="add-chips" class="chips" role="group" aria-label="Categorias"></div>
+          <input id="add-tag" type="text" placeholder="Ou digite uma nova categoria..." maxlength="40" />
         </div>
 
         <label class="field">

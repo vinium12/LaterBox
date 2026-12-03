@@ -82,7 +82,7 @@ async function refreshSession(config, session) {
   return updatedSession;
 }
 
-async function saveVideoToSupabase({ title, url, tag = null, note = null }) {
+async function authenticatedFetch(path, options = {}) {
   const stored = await storageGet([STORAGE_KEYS.CONFIG, STORAGE_KEYS.SESSION]);
   const config = stored[STORAGE_KEYS.CONFIG];
   let session = stored[STORAGE_KEYS.SESSION];
@@ -109,29 +109,23 @@ async function saveVideoToSupabase({ title, url, tag = null, note = null }) {
     }
   }
 
-  const doInsert = (accessToken) =>
-    fetch(`${config.url}/rest/v1/videos`, {
-      method: "POST",
+  const doRequest = (accessToken) =>
+    fetch(`${config.url}${path}`, {
+      ...options,
       headers: {
         apikey: config.anonKey,
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        Prefer: "return=representation",
+        ...(options.headers || {}),
       },
-      body: JSON.stringify({
-        title,
-        url,
-        tag: tag || null,
-        note: note || null,
-      }),
     });
 
-  let res = await doInsert(session.access_token);
+  let res = await doRequest(session.access_token);
 
   if (res.status === 401) {
     try {
       session = await refreshSession(config, session);
-      res = await doInsert(session.access_token);
+      res = await doRequest(session.access_token);
     } catch {
       const err = new Error("Sessão expirada. Faça login novamente na extensão.");
       err.code = "AUTH_REQUIRED";
@@ -139,8 +133,83 @@ async function saveVideoToSupabase({ title, url, tag = null, note = null }) {
     }
   }
 
+  return res;
+}
+
+async function fetchCategoriesFromSupabase() {
+  const namesMap = new Map();
+
+  const catRes = await authenticatedFetch("/rest/v1/categories?select=id,name&order=name.asc");
+  if (catRes.ok) {
+    const rows = await catRes.json();
+    (rows || []).forEach((row) => {
+      const name = (row.name || "").trim();
+      if (name) namesMap.set(name.toLowerCase(), name);
+    });
+  }
+
+  // Fallback/complemento com tags ja usadas nos videos
+  const vidRes = await authenticatedFetch("/rest/v1/videos?select=tag&tag=not.is.null");
+  if (vidRes.ok) {
+    const rows = await vidRes.json();
+    (rows || []).forEach((row) => {
+      const name = (row.tag || "").trim();
+      if (name && !namesMap.has(name.toLowerCase())) {
+        namesMap.set(name.toLowerCase(), name);
+      }
+    });
+  }
+
+  return Array.from(namesMap.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+async function createCategoryInSupabase(rawName) {
+  const name = (rawName || "").trim();
+  if (!name) throw new Error("Informe o nome da categoria.");
+
+  const res = await authenticatedFetch("/rest/v1/categories", {
+    method: "POST",
+    headers: {
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({ name }),
+  });
+
+  if (res.status === 409) {
+    return { name };
+  }
+
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res));
+  }
+
+  const data = await res.json();
+  return Array.isArray(data) ? data[0] : data;
+}
+
+async function saveVideoToSupabase({ title, url, tag = null, note = null }) {
+  const cleanTag = (tag || "").trim() || null;
+
+  const res = await authenticatedFetch("/rest/v1/videos", {
+    method: "POST",
+    headers: {
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({
+      title,
+      url,
+      tag: cleanTag,
+      note: note || null,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+
+  if (cleanTag) {
+    // Garante que a categoria exista em public.categories sem bloquear o salvamento
+    createCategoryInSupabase(cleanTag).catch(() => {});
   }
 
   return res.json();
@@ -190,7 +259,41 @@ async function fetchYouTubeTitle(videoUrl) {
 
 // --- Mensagens do Content Script ---
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== "SAVE_VIDEO") return false;
+  if (!message?.type) return false;
+
+  if (message.type === "GET_CATEGORIES") {
+    (async () => {
+      try {
+        const categories = await fetchCategoriesFromSupabase();
+        sendResponse({ ok: true, categories });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: err.message || "Erro ao carregar categorias.",
+          code: err.code || "UNKNOWN",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type === "CREATE_CATEGORY") {
+    (async () => {
+      try {
+        const category = await createCategoryInSupabase(message.payload?.name);
+        sendResponse({ ok: true, category });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: err.message || "Erro ao criar categoria.",
+          code: err.code || "UNKNOWN",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (message.type !== "SAVE_VIDEO") return false;
 
   (async () => {
     try {

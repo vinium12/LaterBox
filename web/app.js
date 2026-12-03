@@ -5,10 +5,12 @@ const state = {
   client: null,
   session: null,
   videos: [],
+  categories: [],
   statusFilter: "pending", // "pending" | "watched" | "all"
   tagFilter: "ALL",
   searchQuery: "",
   activePlayerVideoId: null,
+  isCreatingCategory: false,
 };
 
 const els = {
@@ -59,7 +61,7 @@ const els = {
   addNote: document.getElementById("add-note"),
   addFeedback: document.getElementById("add-feedback"),
   btnAddSubmit: document.getElementById("btn-add-submit"),
-  addChips: Array.from(document.querySelectorAll("#modal-add .chip")),
+  addChipsContainer: document.getElementById("add-chips"),
 };
 
 // --- Helpers ---
@@ -184,19 +186,88 @@ async function fetchVideos() {
   els.videosGrid.innerHTML = "";
   hideFeedback(els.dashboardFeedback);
 
-  const { data, error } = await state.client
-    .from("videos")
-    .select("*")
-    .order("created_at", { ascending: false });
+  const [videosRes, categoriesRes] = await Promise.all([
+    state.client
+      .from("videos")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    state.client
+      .from("categories")
+      .select("*")
+      .order("name", { ascending: true }),
+  ]);
 
   els.loadingState.classList.add("hidden");
 
-  if (error) {
-    showFeedback(els.dashboardFeedback, `Erro ao carregar vídeos: ${error.message}`);
+  if (videosRes.error) {
+    showFeedback(els.dashboardFeedback, `Erro ao carregar vídeos: ${videosRes.error.message}`);
     return;
   }
 
-  state.videos = data || [];
+  state.videos = videosRes.data || [];
+  state.categories = categoriesRes.error ? [] : (categoriesRes.data || []);
+  renderDashboard();
+}
+
+function getAllCategoryNames() {
+  const map = new Map();
+  state.categories.forEach((c) => {
+    const name = (c.name || "").trim();
+    if (name) map.set(name.toLowerCase(), name);
+  });
+  state.videos.forEach((v) => {
+    const name = (v.tag || "").trim();
+    if (name && !map.has(name.toLowerCase())) {
+      map.set(name.toLowerCase(), name);
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+async function ensureCategoryExists(rawName) {
+  const name = rawName.trim();
+  if (!name || !state.client) return null;
+
+  const existing = state.categories.find(
+    (c) => (c.name || "").trim().toLowerCase() === name.toLowerCase()
+  );
+  if (existing) return existing;
+
+  const { data, error } = await state.client
+    .from("categories")
+    .insert({ name })
+    .select()
+    .single();
+
+  if (error) {
+    // Se já existir por race condition ou tabela não criada ainda, apenas ignora
+    return null;
+  }
+
+  if (data) {
+    state.categories.push(data);
+    state.categories.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }
+  return data;
+}
+
+async function handleDeleteCategory(categoryObj) {
+  if (!state.client || !categoryObj?.id) return;
+
+  const { error } = await state.client
+    .from("categories")
+    .delete()
+    .eq("id", categoryObj.id);
+
+  if (error) {
+    showFeedback(els.dashboardFeedback, `Erro ao excluir categoria: ${error.message}`);
+    return;
+  }
+
+  state.categories = state.categories.filter((c) => c.id !== categoryObj.id);
+  if (state.tagFilter.toLowerCase() === categoryObj.name.toLowerCase()) {
+    state.tagFilter = "ALL";
+  }
   renderDashboard();
 }
 
@@ -210,29 +281,19 @@ function renderCounts() {
 }
 
 function renderTagFilters() {
-  const tags = Array.from(
-    new Set(
-      state.videos
-        .map((v) => (v.tag || "").trim())
-        .filter(Boolean)
-    )
-  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const tags = getAllCategoryNames();
 
-  if (tags.length === 0) {
-    els.tagFilters.classList.add("hidden");
-    els.tagFilters.innerHTML = "";
-    state.tagFilter = "ALL";
-    return;
-  }
-
-  if (state.tagFilter !== "ALL" && !tags.includes(state.tagFilter)) {
+  if (
+    state.tagFilter !== "ALL" &&
+    !tags.some((t) => t.toLowerCase() === state.tagFilter.toLowerCase())
+  ) {
     state.tagFilter = "ALL";
   }
 
   els.tagFilters.classList.remove("hidden");
   els.tagFilters.innerHTML = "";
 
-  const makePill = (label, value) => {
+  const makeSimplePill = (label, value) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `tag-pill${state.tagFilter === value ? " active" : ""}`;
@@ -244,10 +305,97 @@ function renderTagFilters() {
     return btn;
   };
 
-  els.tagFilters.appendChild(makePill("Todas", "ALL"));
+  els.tagFilters.appendChild(makeSimplePill("Todas", "ALL"));
+
   tags.forEach((tag) => {
-    els.tagFilters.appendChild(makePill(tag, tag));
+    const savedCategory = state.categories.find(
+      (c) => (c.name || "").trim().toLowerCase() === tag.toLowerCase()
+    );
+    const isActive = state.tagFilter.toLowerCase() === tag.toLowerCase();
+
+    if (!savedCategory) {
+      els.tagFilters.appendChild(makeSimplePill(tag, tag));
+      return;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = `tag-pill-wrap${isActive ? " active" : ""}`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tag-pill";
+    btn.textContent = tag;
+    btn.addEventListener("click", () => {
+      state.tagFilter = tag;
+      renderDashboard();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "tag-delete-btn";
+    delBtn.title = `Remover categoria "${tag}"`;
+    delBtn.setAttribute("aria-label", `Remover categoria ${tag}`);
+    delBtn.textContent = "×";
+    delBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      handleDeleteCategory(savedCategory);
+    });
+
+    wrap.append(btn, delBtn);
+    els.tagFilters.appendChild(wrap);
   });
+
+  if (state.isCreatingCategory) {
+    const form = document.createElement("form");
+    form.className = "category-inline-form";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "category-inline-input";
+    input.placeholder = "Nome da categoria...";
+    input.maxLength = 40;
+    input.required = true;
+
+    const btnSave = document.createElement("button");
+    btnSave.type = "submit";
+    btnSave.className = "tag-pill active";
+    btnSave.textContent = "Criar";
+
+    const btnCancel = document.createElement("button");
+    btnCancel.type = "button";
+    btnCancel.className = "tag-pill";
+    btnCancel.textContent = "Cancelar";
+    btnCancel.addEventListener("click", () => {
+      state.isCreatingCategory = false;
+      renderTagFilters();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      btnSave.disabled = true;
+      btnSave.textContent = "...";
+      await ensureCategoryExists(name);
+      state.isCreatingCategory = false;
+      state.tagFilter = name;
+      renderDashboard();
+    });
+
+    form.append(input, btnSave, btnCancel);
+    els.tagFilters.appendChild(form);
+    setTimeout(() => input.focus(), 0);
+  } else {
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tag-pill tag-pill-add";
+    addBtn.textContent = "+ Nova categoria";
+    addBtn.addEventListener("click", () => {
+      state.isCreatingCategory = true;
+      renderTagFilters();
+    });
+    els.tagFilters.appendChild(addBtn);
+  }
 }
 
 function getFilteredVideos() {
@@ -481,9 +629,13 @@ async function handleDeleteVideo(video, buttonEl) {
 }
 
 // --- Add Modal ---
+function getAddChipButtons() {
+  return Array.from(els.addChipsContainer.querySelectorAll(".chip"));
+}
+
 function syncAddChipHighlight() {
   const current = els.addTag.value.trim().toLowerCase();
-  els.addChips.forEach((chip) => {
+  getAddChipButtons().forEach((chip) => {
     chip.classList.toggle(
       "active",
       current !== "" && chip.dataset.tag.toLowerCase() === current
@@ -491,8 +643,32 @@ function syncAddChipHighlight() {
   });
 }
 
+function renderAddChips() {
+  const categoryNames = getAllCategoryNames();
+  const list = categoryNames.length > 0 ? categoryNames : ["Tech", "Estudo", "Lazer", "Rapido"];
+  els.addChipsContainer.innerHTML = "";
+
+  list.forEach((name) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.dataset.tag = name;
+    btn.textContent = name;
+    btn.addEventListener("click", () => {
+      if (els.addTag.value.trim().toLowerCase() === name.toLowerCase()) {
+        els.addTag.value = "";
+      } else {
+        els.addTag.value = name;
+      }
+      syncAddChipHighlight();
+    });
+    els.addChipsContainer.appendChild(btn);
+  });
+}
+
 function openAddModal() {
   els.formAdd.reset();
+  renderAddChips();
   syncAddChipHighlight();
   hideFeedback(els.addFeedback);
   els.modalAdd.classList.remove("hidden");
@@ -624,18 +800,6 @@ els.searchInput.addEventListener("input", () => {
 
 els.btnOpenAdd.addEventListener("click", openAddModal);
 
-els.addChips.forEach((chip) => {
-  chip.addEventListener("click", () => {
-    const tag = chip.dataset.tag;
-    if (els.addTag.value.trim().toLowerCase() === tag.toLowerCase()) {
-      els.addTag.value = "";
-    } else {
-      els.addTag.value = tag;
-    }
-    syncAddChipHighlight();
-  });
-});
-
 els.addTag.addEventListener("input", syncAddChipHighlight);
 
 els.formAdd.addEventListener("submit", async (e) => {
@@ -672,6 +836,10 @@ els.formAdd.addEventListener("submit", async (e) => {
   if (error) {
     showFeedback(els.addFeedback, `Erro ao salvar: ${error.message}`);
     return;
+  }
+
+  if (tag) {
+    await ensureCategoryExists(tag);
   }
 
   state.videos.unshift(data);

@@ -13,6 +13,7 @@
   const savedUrlsInSession = new Set();
   let scanScheduled = false;
   let toastTimeout = null;
+  let activePopover = null;
 
   const ICON_BOOKMARK = `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -124,7 +125,7 @@
     return card;
   }
 
-  function setButtonState(btn, state) {
+  function setButtonState(btn, state, savedLabel = "Salvo") {
     btn.classList.remove("is-saving", "is-saved");
     if (state === "saving") {
       btn.classList.add("is-saving");
@@ -134,13 +135,195 @@
     } else if (state === "saved") {
       btn.classList.add("is-saved");
       btn.disabled = false;
-      btn.innerHTML = `${ICON_CHECK}<span>Salvo</span>`;
+      const span = document.createElement("span");
+      span.textContent = savedLabel;
+      btn.innerHTML = ICON_CHECK;
+      btn.appendChild(span);
       btn.title = "Salvo no LaterBox";
     } else {
       btn.disabled = false;
       btn.innerHTML = `${ICON_BOOKMARK}<span>LaterBox</span>`;
       btn.title = "Salvar vídeo no LaterBox";
     }
+  }
+
+  function closePopover() {
+    if (activePopover) {
+      activePopover.remove();
+      activePopover = null;
+    }
+  }
+
+  function saveVideoWithCategory(btn, videoData, tag) {
+    closePopover();
+    setButtonState(btn, "saving");
+
+    chrome.runtime.sendMessage(
+      {
+        type: "SAVE_VIDEO",
+        payload: {
+          title: videoData.title,
+          url: videoData.url,
+          tag: tag || null,
+        },
+      },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          setButtonState(btn, "idle");
+          showToast("Erro ao comunicar com a extensão LaterBox.", "error");
+          return;
+        }
+
+        if (response?.ok) {
+          savedUrlsInSession.add(response.url || videoData.url);
+          setButtonState(btn, "saved", tag ? `Salvo · ${tag}` : "Salvo");
+          showToast(
+            tag ? `Salvo em "${tag}"!` : "Vídeo salvo no LaterBox!",
+            "success"
+          );
+        } else {
+          setButtonState(btn, "idle");
+          showToast(response?.error || "Não foi possível salvar o vídeo.", "error");
+        }
+      }
+    );
+  }
+
+  function positionPopover(popover, anchorBtn) {
+    const rect = anchorBtn.getBoundingClientRect();
+    const popWidth = 260;
+    const margin = 12;
+
+    let left = rect.left;
+    if (left + popWidth > window.innerWidth - margin) {
+      left = window.innerWidth - popWidth - margin;
+    }
+    if (left < margin) left = margin;
+
+    popover.style.left = `${left}px`;
+    popover.style.top = `${rect.bottom + 6}px`;
+
+    requestAnimationFrame(() => {
+      const popRect = popover.getBoundingClientRect();
+      if (popRect.bottom > window.innerHeight - margin) {
+        const aboveTop = rect.top - popRect.height - 6;
+        popover.style.top = `${Math.max(margin, aboveTop)}px`;
+      }
+    });
+  }
+
+  function openCategoryPopover(btn, videoData) {
+    closePopover();
+
+    const popover = document.createElement("div");
+    popover.className = "laterbox-popover";
+    popover.id = "laterbox-category-popover";
+
+    const stopBubble = (e) => e.stopPropagation();
+    popover.addEventListener("click", stopBubble);
+    popover.addEventListener("mousedown", stopBubble);
+    popover.addEventListener("pointerdown", stopBubble);
+
+    const header = document.createElement("div");
+    header.className = "laterbox-popover-header";
+
+    const title = document.createElement("span");
+    title.className = "laterbox-popover-title";
+    title.textContent = "Salvar em categoria";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "laterbox-popover-close";
+    closeBtn.setAttribute("aria-label", "Fechar");
+    closeBtn.textContent = "✕";
+    closeBtn.addEventListener("click", closePopover);
+
+    header.append(title, closeBtn);
+
+    const listEl = document.createElement("div");
+    listEl.className = "laterbox-popover-list";
+    listEl.innerHTML = '<div class="laterbox-popover-empty">Carregando categorias...</div>';
+
+    const form = document.createElement("form");
+    form.className = "laterbox-popover-form";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "laterbox-popover-input";
+    input.placeholder = "Nova categoria...";
+    input.maxLength = 40;
+
+    const createBtn = document.createElement("button");
+    createBtn.type = "submit";
+    createBtn.className = "laterbox-popover-create";
+    createBtn.textContent = "Criar";
+
+    form.append(input, createBtn);
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const newCategory = input.value.trim();
+      if (!newCategory) return;
+
+      createBtn.disabled = true;
+      createBtn.textContent = "...";
+
+      chrome.runtime.sendMessage(
+        { type: "CREATE_CATEGORY", payload: { name: newCategory } },
+        () => {
+          saveVideoWithCategory(btn, videoData, newCategory);
+        }
+      );
+    });
+
+    const noneBtn = document.createElement("button");
+    noneBtn.type = "button";
+    noneBtn.className = "laterbox-popover-none";
+    noneBtn.textContent = "Salvar sem categoria";
+    noneBtn.addEventListener("click", () => {
+      saveVideoWithCategory(btn, videoData, null);
+    });
+
+    popover.append(header, listEl, form, noneBtn);
+    document.body.appendChild(popover);
+    activePopover = popover;
+    positionPopover(popover, btn);
+
+    chrome.runtime.sendMessage({ type: "GET_CATEGORIES" }, (response) => {
+      if (!activePopover || activePopover !== popover) return;
+
+      if (chrome.runtime.lastError || !response?.ok) {
+        const errMsg = response?.error || "Faça login na extensão LaterBox para ver suas categorias.";
+        listEl.innerHTML = "";
+        const empty = document.createElement("div");
+        empty.className = "laterbox-popover-empty";
+        empty.textContent = errMsg;
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const categories = response.categories || [];
+      listEl.innerHTML = "";
+
+      if (categories.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "laterbox-popover-empty";
+        empty.textContent = "Nenhuma categoria ainda. Crie uma abaixo!";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      categories.forEach((catName) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "laterbox-popover-item";
+        item.textContent = catName;
+        item.addEventListener("click", () => {
+          saveVideoWithCategory(btn, videoData, catName);
+        });
+        listEl.appendChild(item);
+      });
+    });
   }
 
   function attachButtonToCard(card) {
@@ -196,33 +379,7 @@
         return;
       }
 
-      setButtonState(btn, "saving");
-
-      chrome.runtime.sendMessage(
-        {
-          type: "SAVE_VIDEO",
-          payload: {
-            title: freshData.title,
-            url: freshData.url,
-          },
-        },
-        (response) => {
-          if (chrome.runtime.lastError) {
-            setButtonState(btn, "idle");
-            showToast("Erro ao comunicar com a extensão LaterBox.", "error");
-            return;
-          }
-
-          if (response?.ok) {
-            savedUrlsInSession.add(response.url || freshData.url);
-            setButtonState(btn, "saved");
-            showToast("Vídeo salvo no LaterBox!", "success");
-          } else {
-            setButtonState(btn, "idle");
-            showToast(response?.error || "Não foi possível salvar o vídeo.", "error");
-          }
-        }
-      );
+      openCategoryPopover(btn, freshData);
     });
 
     host.appendChild(btn);
@@ -263,7 +420,18 @@
     attributeFilter: ["href"],
   });
 
+  document.addEventListener("click", (e) => {
+    if (activePopover && !activePopover.contains(e.target) && !e.target.closest(".laterbox-save-btn")) {
+      closePopover();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePopover();
+  });
+
   window.addEventListener("yt-navigate-finish", () => {
+    closePopover();
     scheduleScan();
     setTimeout(scanCards, 700);
   });

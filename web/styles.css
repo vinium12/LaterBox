@@ -314,8 +314,81 @@ textarea {
 .tag-filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 20px;
+}
+
+.tag-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  transition: all 0.15s;
+}
+
+.tag-pill-wrap:hover {
+  background: var(--surface-hover);
+}
+
+.tag-pill-wrap.active {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.tag-pill-wrap .tag-pill {
+  border: none;
+  background: transparent;
+  border-radius: 0;
+}
+
+.tag-pill-wrap.active .tag-pill,
+.tag-pill-wrap.active .tag-delete-btn {
+  color: #fff;
+}
+
+.tag-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 8px 5px 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-delete-btn:hover {
+  color: #ef4444;
+}
+
+.tag-pill-add {
+  border-style: dashed;
+  color: var(--primary);
+}
+
+.category-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.category-inline-input {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--primary);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  width: 170px;
 }
 
 .tag-pill,

@@ -33,7 +33,7 @@ const els = {
   closeTab: document.getElementById("close-tab"),
   btnSave: document.getElementById("btn-save"),
   captureFeedback: document.getElementById("capture-feedback"),
-  chips: Array.from(document.querySelectorAll(".chip")),
+  chipsContainer: document.getElementById("popup-chips"),
 };
 
 let currentConfig = null;
@@ -109,12 +109,71 @@ function normalizeUrl(rawUrl) {
   return parsed.origin;
 }
 
+function getChipButtons() {
+  return Array.from(els.chipsContainer.querySelectorAll(".chip"));
+}
+
 function syncChipHighlight() {
   const currentTag = els.videoTag.value.trim().toLowerCase();
-  els.chips.forEach((chip) => {
+  getChipButtons().forEach((chip) => {
     const isMatch = chip.dataset.tag.toLowerCase() === currentTag && currentTag !== "";
     chip.classList.toggle("active", isMatch);
   });
+}
+
+function renderPopupChips(categoryNames) {
+  const list = categoryNames.length > 0 ? categoryNames : ["Tech", "Estudo", "Lazer", "Rapido"];
+  els.chipsContainer.innerHTML = "";
+
+  list.forEach((name) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.dataset.tag = name;
+    btn.textContent = name;
+    btn.addEventListener("click", () => {
+      if (els.videoTag.value.trim().toLowerCase() === name.toLowerCase()) {
+        els.videoTag.value = "";
+      } else {
+        els.videoTag.value = name;
+      }
+      syncChipHighlight();
+    });
+    els.chipsContainer.appendChild(btn);
+  });
+
+  syncChipHighlight();
+}
+
+async function loadCategories() {
+  const namesMap = new Map();
+
+  try {
+    const catRes = await authenticatedFetch("/rest/v1/categories?select=id,name&order=name.asc");
+    if (catRes.ok) {
+      const rows = await catRes.json();
+      (rows || []).forEach((row) => {
+        const name = (row.name || "").trim();
+        if (name) namesMap.set(name.toLowerCase(), name);
+      });
+    }
+
+    const vidRes = await authenticatedFetch("/rest/v1/videos?select=tag&tag=not.is.null");
+    if (vidRes.ok) {
+      const rows = await vidRes.json();
+      (rows || []).forEach((row) => {
+        const name = (row.tag || "").trim();
+        if (name && !namesMap.has(name.toLowerCase())) {
+          namesMap.set(name.toLowerCase(), name);
+        }
+      });
+    }
+  } catch {
+    // Fallback silencioso para chips padrão se offline/não autenticado
+  }
+
+  const sorted = Array.from(namesMap.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  renderPopupChips(sorted);
 }
 
 // --- Supabase Auth & REST ---
@@ -256,6 +315,7 @@ els.btnSettings.addEventListener("click", () => {
 els.btnConfigCancel.addEventListener("click", async () => {
   if (currentSession?.access_token) {
     await loadActiveTab();
+    loadCategories();
     showView("capture");
   } else {
     showView("login");
@@ -320,6 +380,7 @@ els.formConfig.addEventListener("submit", async (e) => {
 
   if (currentSession?.access_token) {
     await loadActiveTab();
+    loadCategories();
     showView("capture");
   } else {
     showView("login");
@@ -340,6 +401,7 @@ els.formLogin.addEventListener("submit", async (e) => {
     await signInWithPassword(email, password);
     els.loginPassword.value = "";
     await loadActiveTab();
+    loadCategories();
     showView("capture");
   } catch (err) {
     showFeedback(els.loginFeedback, err.message || "Falha ao autenticar.");
@@ -347,18 +409,6 @@ els.formLogin.addEventListener("submit", async (e) => {
     els.btnLogin.disabled = false;
     els.btnLogin.textContent = "Entrar";
   }
-});
-
-els.chips.forEach((chip) => {
-  chip.addEventListener("click", () => {
-    const clickedTag = chip.dataset.tag;
-    if (els.videoTag.value.trim().toLowerCase() === clickedTag.toLowerCase()) {
-      els.videoTag.value = "";
-    } else {
-      els.videoTag.value = clickedTag;
-    }
-    syncChipHighlight();
-  });
 });
 
 els.videoTag.addEventListener("input", syncChipHighlight);
@@ -400,6 +450,14 @@ els.formCapture.addEventListener("submit", async (e) => {
 
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res));
+    }
+
+    if (tag) {
+      authenticatedFetch("/rest/v1/categories", {
+        method: "POST",
+        body: JSON.stringify({ name: tag }),
+      }).catch(() => {});
+      loadCategories();
     }
 
     if (els.closeTab.checked && activeTabId !== null) {
@@ -448,6 +506,7 @@ async function init() {
   }
 
   await loadActiveTab();
+  loadCategories();
   showView("capture");
 }
 
